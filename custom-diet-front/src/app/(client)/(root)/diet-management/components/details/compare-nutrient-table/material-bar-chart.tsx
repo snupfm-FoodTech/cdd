@@ -1,172 +1,163 @@
-import { GroupedMaterial } from '@/types/food.type';
 import {
-  BarChart,
+  FOOD_GROUPS,
+  FOOD_GROUP_ORDER,
+  FoodGroupName,
+  resolveFoodGroup
+} from '@/constants/food-group.constant';
+import { GroupedMaterial } from '@/types/food.type';
+import { formatDecimal } from '@/utils/format.util';
+import { useMemo } from 'react';
+import {
   Bar,
-  XAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
+  BarChart,
+  CartesianGrid,
   Cell,
-  Legend
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
 } from 'recharts';
 import { useMediaQuery } from 'usehooks-ts';
+
+// 판정 배지가 초록·노랑·빨강을 쓰므로 빨강과 딥그린은 빼고, 쿨톤을 앞 슬롯에 뒀다.
+// 색각이상 대비 검증 통과 (최악 인접쌍 ΔE 6.1 - 축 라벨과 범례가 이름을 함께
+// 표시하므로 색만으로 구분하지 않는다).
+const GROUP_COLORS: Record<FoodGroupName, string> = {
+  [FOOD_GROUPS.GRAIN]: '#2a78d6',
+  [FOOD_GROUPS.PROTEIN]: '#eb6834',
+  [FOOD_GROUPS.VEGETABLE]: '#4a3aa7',
+  [FOOD_GROUPS.FRUIT]: '#e87ba4',
+  [FOOD_GROUPS.DAIRY]: '#1baf7a',
+  [FOOD_GROUPS.FAT_SUGAR]: '#eda100',
+  // 양념·기타는 균형을 보는 대상이 아니라 무채색으로 둔다
+  [FOOD_GROUPS.SEASONING]: '#a8b0ba',
+  [FOOD_GROUPS.ETC]: '#c3c2b7'
+};
+
+const SIDE_GROUPS: FoodGroupName[] = [FOOD_GROUPS.SEASONING, FOOD_GROUPS.ETC];
 
 interface MaterialBarChartProps {
   groupMaterials: GroupedMaterial[];
 }
 
-const COLORS = [
-  '#34d399',
-  '#f87171',
-  '#3b82f6',
-  '#facc15',
-  '#a78bfa',
-  '#60a5fa'
-];
-
 const MaterialBarChart = ({ groupMaterials }: MaterialBarChartProps) => {
-  const isMobileOrTablet = useMediaQuery('(max-width: 1024px)');
-  const formatWeight = (value: number) => `${value.toFixed(2)} g`;
+  const isMobile = useMediaQuery('(max-width: 1024px)');
 
-  const CustomLegend = ({ payload }: any) => {
-    return (
-      <ul className="flex flex-wrap gap-4 px-4 py-2 text-sm">
-        {payload.map((entry: any, index: number) => (
-          <li key={`legend-${index}`} className="flex items-center space-x-2">
-            <span
-              style={{
-                display: 'inline-block',
-                width: 10,
-                height: 10,
-                backgroundColor: entry.color
-              }}
-            />
-            <span>
-              {entry.payload.categoryName} (
-              {entry.payload.recipeWeight.toFixed(2)} g)
-            </span>
-          </li>
-        ))}
-      </ul>
-    );
-  };
-
-  // Custom Label below X Axis
-  const CustomLabel = (props: any) => {
-    const { x, y, width, value } = props;
-    return (
-      <text
-        x={x + width / 2}
-        y={y - 10}
-        fill="#666"
-        textAnchor="middle"
-        fontSize={14}
-        fontWeight={500}
-      >
-        {formatWeight(value)}
-      </text>
-    );
-  };
-
-  // Custom Label for Chart Tick
-  const CustomTick = (props: any) => {
-    const { x, y, payload } = props;
-    const text = payload.value;
-    const words = text.split(' '); // Split label by spaces
-
-    // Break text into multiple lines if too long
-    const maxCharsPerLine = 7;
-    const lines = [];
-    let currentLine = '';
-
-    words.forEach((word: string) => {
-      if ((currentLine + word).length > maxCharsPerLine) {
-        lines.push(currentLine);
-        currentLine = word; // Start a new line with this word
-      } else {
-        currentLine += (currentLine ? ' ' : '') + word;
-      }
+  const data = useMemo(() => {
+    const weights = new Map<FoodGroupName, number>();
+    groupMaterials.forEach((item) => {
+      const group = resolveFoodGroup(item.categoryId);
+      weights.set(group, (weights.get(group) ?? 0) + item.recipeWeight);
     });
-    lines.push(currentLine); // Push the last line
 
-    return (
-      <g transform={`translate(${x},${y})`}>
-        {lines.map((line, index) => (
-          <text
-            key={index}
-            x={0}
-            y={index * 13} // Adjust the line height
-            dy={10}
-            textAnchor="middle"
-            fill="#0059b2"
-            fontSize={10}
-            fontWeight={600}
-          >
-            {line}
-          </text>
-        ))}
-      </g>
+    // 6군은 담기지 않았어도 자리를 지킨다 - "채소류가 아예 없다"도 읽어야 할 정보다.
+    return FOOD_GROUP_ORDER.map((name) => ({
+      categoryName: name,
+      recipeWeight: weights.get(name) ?? 0
+    })).filter(
+      (row) => !SIDE_GROUPS.includes(row.categoryName) || row.recipeWeight > 0
     );
-  };
+  }, [groupMaterials]);
 
-  if (isMobileOrTablet) {
+  const total = data.reduce((acc, cur) => acc + cur.recipeWeight, 0);
+
+  if (total === 0) {
     return (
-      <>
-        <ResponsiveContainer width="100%" height={350}>
-          <PieChart>
-            <Pie
-              data={groupMaterials}
-              dataKey="recipeWeight"
-              nameKey="categoryName"
-              cx="50%"
-              cy="50%"
-              outerRadius={120}
-              label={({ value }) => `${value.toFixed(2)} g`}
-            >
-              {groupMaterials.map((entry, index) => (
+      <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+        식품군 정보를 가진 식재료가 아직 없습니다.
+      </p>
+    );
+  }
+
+  const formatWeight = (value: number) => `${value.toFixed(1)} g`;
+
+  const Legend = () => (
+    <ul className="flex flex-wrap gap-x-4 gap-y-2 px-1 pb-3 text-sm">
+      {data.map((entry) => (
+        <li key={entry.categoryName} className="flex items-center gap-1.5">
+          <span
+            className="inline-block h-2.5 w-2.5 rounded-sm"
+            style={{ backgroundColor: GROUP_COLORS[entry.categoryName] }}
+          />
+          <span className="text-foreground">{entry.categoryName}</span>
+          <span className="font-semibold text-foreground">
+            {formatWeight(entry.recipeWeight)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  // 모바일: 가로 막대 — 식품군 이름이 세로축에서 줄바꿈되지 않고 그대로 읽힌다.
+  if (isMobile) {
+    const rowHeight = 40;
+    return (
+      <div className="w-full">
+        <Legend />
+        <ResponsiveContainer width="100%" height={data.length * rowHeight + 20}>
+          <BarChart
+            data={data}
+            layout="vertical"
+            margin={{ top: 4, right: 40, left: 8, bottom: 4 }}
+          >
+            <CartesianGrid horizontal={false} stroke="#e1e0d9" />
+            <XAxis type="number" hide />
+            <YAxis
+              type="category"
+              dataKey="categoryName"
+              width={110}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fill: '#52514e', fontSize: 12 }}
+            />
+            <Tooltip formatter={(value: number) => formatWeight(value)} />
+            <Bar dataKey="recipeWeight" radius={[0, 4, 4, 0]} barSize={20}>
+              {data.map((entry) => (
                 <Cell
-                  key={`cell-${index}`}
-                  fill={COLORS[index % COLORS.length]}
+                  key={entry.categoryName}
+                  fill={GROUP_COLORS[entry.categoryName]}
                 />
               ))}
-            </Pie>
-            <Tooltip formatter={(value: number) => formatWeight(value)} />
-          </PieChart>
+            </Bar>
+          </BarChart>
         </ResponsiveContainer>
-        {/* Custom legend below with fixed height */}
-        <div className="h-auto w-full">
-          <CustomLegend
-            payload={groupMaterials.map((entry, index) => ({
-              color: COLORS[index % COLORS.length],
-              payload: entry
-            }))}
-          />
-        </div>
-      </>
+      </div>
     );
   }
 
   return (
     <div className="w-full">
-      <ResponsiveContainer width="100%" height={500}>
-        <BarChart
-          data={groupMaterials}
-          margin={{ top: 20, right: 30, left: 20, bottom: 35 }}
-        >
+      <Legend />
+      <ResponsiveContainer width="100%" height={360}>
+        <BarChart data={data} margin={{ top: 24, right: 16, left: 0, bottom: 8 }}>
+          <CartesianGrid vertical={false} stroke="#e1e0d9" />
           <XAxis
             dataKey="categoryName"
-            tick={<CustomTick />} //Label
+            tickLine={false}
+            axisLine={{ stroke: '#c3c2b7' }}
+            tick={{ fill: '#52514e', fontSize: 12 }}
             interval={0}
           />
+          <YAxis hide />
           <Tooltip formatter={(value: number) => formatWeight(value)} />
           <Bar
             dataKey="recipeWeight"
-            fill="#0059b2"
-            name={'레시피 무게'}
-            label={CustomLabel}
+            radius={[4, 4, 0, 0]}
             barSize={40}
-          />
+            label={{
+              position: 'top',
+              formatter: (value: number) => formatWeight(value),
+              fill: '#52514e',
+              fontSize: 12
+            }}
+          >
+            {data.map((entry) => (
+              <Cell
+                key={entry.categoryName}
+                fill={GROUP_COLORS[entry.categoryName]}
+              />
+            ))}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>

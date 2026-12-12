@@ -7,7 +7,8 @@ import { useEffect, useState } from 'react';
 import {
   calculateNutrientTotals,
   convertItemArrayToFoods,
-  mergeNutrients
+  mergeNutrients,
+  withSeparateRiceIfSevenDish
 } from '../../helpers';
 import NutrientTable from './compare-nutrient-table/nutrient-table';
 
@@ -17,6 +18,7 @@ interface DietCompareNutrientProps {
   foods: ITrayItem[];
   onWarningNutrientsChange: (nutrients: NutrientCompare[]) => void;
   onChangeNutrientsSummary: (nutrients: NutrientCompare[]) => void;
+  onChangeFoods?: (foods: ITrayItem[]) => void;
 }
 
 const DietCompareNutrient = ({
@@ -24,7 +26,8 @@ const DietCompareNutrient = ({
   foods,
   initialNutrientsSummary,
   onWarningNutrientsChange,
-  onChangeNutrientsSummary
+  onChangeNutrientsSummary,
+  onChangeFoods
 }: DietCompareNutrientProps) => {
   const [combinedNutrients, setCombinedNutrients] = useState<NutrientCompare[]>(
     []
@@ -41,7 +44,7 @@ const DietCompareNutrient = ({
       const checkFoods = filteredFoods.every((item) => item.code !== undefined);
       if (!checkFoods) return;
       const nutrientTotals: NutrientTotal[] = calculateNutrientTotals(
-        convertItemArrayToFoods(foods)
+        withSeparateRiceIfSevenDish(convertItemArrayToFoods(foods))
       );
       const cNutrients: NutrientCompare[] = mergeNutrients(
         standard?.nutrients,
@@ -89,6 +92,8 @@ const DietCompareNutrient = ({
             nutrients={combinedNutrients}
             warningNutrients={warningNutrients}
             onChangeNutrientsSummary={handleChangeNutrientsSummary}
+            foods={foods}
+            onChangeFoods={onChangeFoods}
           />
         </div>
       </div>

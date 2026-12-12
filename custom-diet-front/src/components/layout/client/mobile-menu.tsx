@@ -33,7 +33,7 @@ export const MobileMenu = ({
 
   return (
     <Drawer direction="left">
-      <DrawerTrigger>
+      <DrawerTrigger aria-label="메뉴 열기" className="-mr-2 flex h-11 w-11 items-center justify-center">
         <Menu className="h-6 w-6 cursor-pointer" />
       </DrawerTrigger>
       <DrawerContent className="flex flex-col gap-4 p-6 text-left text-base">

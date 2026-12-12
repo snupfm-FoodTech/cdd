@@ -33,7 +33,8 @@ const slides: Slide[] = [
       <>
         <span className="font-bold text-primary">국내 최대 식이 데이터베이스</span>
         와 <span className="font-bold text-primary">알고리즘을 기반</span>으로,
-        <br />
+        {/* 좁은 화면에서는 디자인용 줄바꿈을 접는다 - 어정쩡한 위치에서 끊긴다 */}
+        <br className="hidden sm:inline" />
         맞춤형 식이를 설계하고{' '}
         <span className="font-bold text-primary">
           맞춤 식이 비즈니스 솔루션을 제공하는 플랫폼
@@ -45,20 +46,22 @@ const slides: Slide[] = [
     bgSrc: '/img/landing-3.png',
     align: 'center',
     buttonIcon: 'right',
-    titleClassName: 'mx-auto w-fit whitespace-nowrap'
+    titleClassName: 'mx-auto w-fit whitespace-normal md:whitespace-nowrap'
   },
   {
     id: 2,
     title: '맞춤형 식이 설계 프로그램',
     description: (
       <>
-        식단에서부터 가공식품, 원재료까지 영양성분･알레르기 등
-        <br />
+        식단에서부터 가공식품, 원재료까지 영양성분 등
+        {/* 좁은 화면에서는 디자인용 줄바꿈을 접는다 - 어정쩡한 위치에서 끊긴다 */}
+        <br className="hidden sm:inline" />
         <span className="font-bold text-primary">
           다양한 특성 정보를 기반
         </span>
         으로 맞춤 식단을 설계하는
-        <br />
+        {/* 좁은 화면에서는 디자인용 줄바꿈을 접는다 - 어정쩡한 위치에서 끊긴다 */}
+        <br className="hidden sm:inline" />
         <span className="font-bold text-primary">
           &apos;맞춤형 식이 설계 프로그램&apos;
         </span>
@@ -80,7 +83,8 @@ const slides: Slide[] = [
           기업의 니즈에 맞춤
         </span>
         으로
-        <br />
+        {/* 좁은 화면에서는 디자인용 줄바꿈을 접는다 - 어정쩡한 위치에서 끊긴다 */}
+        <br className="hidden sm:inline" />
         <span className="font-bold text-primary">맞춤형 식이 솔루션 제공</span>
       </>
     ),
@@ -170,19 +174,23 @@ export default function SectionBannerCarousel() {
         </div>
       </div>
 
-      <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-3">
+      <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-1">
         {slides.map((slide, index) => (
           <button
             key={slide.id}
             aria-label={`Go to slide ${index + 1}`}
-            className={cn(
-              'h-3 w-3 rounded-full border border-foreground/30 transition',
-              selectedIndex === index
-                ? 'border-primary bg-primary'
-                : 'bg-white hover:bg-foreground/10'
-            )}
+            className="flex h-11 w-11 items-center justify-center"
             onClick={() => scrollTo(index)}
-          />
+          >
+            <span
+              className={cn(
+                'block h-3 w-3 rounded-full border border-foreground/30 transition',
+                selectedIndex === index
+                  ? 'border-primary bg-primary'
+                  : 'bg-white'
+              )}
+            />
+          </button>
         ))}
       </div>
     </section>

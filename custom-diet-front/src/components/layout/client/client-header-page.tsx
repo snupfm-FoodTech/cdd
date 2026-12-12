@@ -1,6 +1,7 @@
 import { HOME_URL } from '@/constants/routes';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { ReactNode } from 'react';
 
 interface Breadcrumb {
   label: string;
@@ -11,12 +12,18 @@ interface ClientHeaderPageProps {
   image?: string; // Optional background image
   title: string; // Page title
   breadcrumbs: Breadcrumb[]; // Breadcrumb trail
+  /** 제목 옆에 붙는 상태 표시 (예: 영양평가 결과) */
+  titleSuffix?: ReactNode;
+  /** 배너 오른쪽 위 슬롯. 이 화면이 아니라 화면 전체에 대한 안내·도움말 자리다. */
+  topRight?: ReactNode;
 }
 
 const ClientHeaderPage = ({
   image,
   title,
-  breadcrumbs
+  breadcrumbs,
+  titleSuffix,
+  topRight
 }: ClientHeaderPageProps) => {
   const router = useRouter();
 
@@ -72,11 +79,20 @@ const ClientHeaderPage = ({
         />
       )}
 
+      {topRight && (
+        <div className="section-padding absolute inset-x-0 top-0 z-20 flex justify-end pt-6 md:pt-8 lg:pt-10">
+          {topRight}
+        </div>
+      )}
+
       {/* Content */}
       <div className="section-padding absolute inset-0 z-10 flex flex-col items-start justify-center text-left">
-        <h1 className="mb-2 text-xl font-bold text-white sm:text-2xl md:mb-3 md:text-3xl">
-          {title}
-        </h1>
+        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 md:mb-3">
+          <h1 className="text-xl font-bold text-white sm:text-2xl md:text-3xl">
+            {title}
+          </h1>
+          {titleSuffix}
+        </div>
         <p className="mt-1 text-sm font-semibold text-white sm:text-base">
           <span
             className="cursor-pointer underline underline-offset-4"

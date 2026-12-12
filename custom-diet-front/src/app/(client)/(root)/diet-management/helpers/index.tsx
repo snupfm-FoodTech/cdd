@@ -1,5 +1,10 @@
 import { NUTRIENT_CODE_FORMULA, NUTRIENT_CODES_NINE } from '@/constants';
-import { CalorieCode, FormulaBetween, MandatoryFlag } from '@/types';
+import {
+  CalorieCode,
+  FormulaBetween,
+  MandatoryFlag,
+  SeparatedFlag
+} from '@/types';
 import {
   ITrayItem,
   NutrientCompare,
@@ -170,6 +175,62 @@ export const calculateTotalWeightInGrams = (
     return total + weightInGrams;
   }, 0);
   return totalWeight.toFixed(2);
+};
+
+// 7찬 식단은 트레이에 밥 칸이 없고 백미 75g을 별도로 섭취하는 것이 기준이라,
+// 영양 계산 시에만 이 재료를 합산 대상에 포함시킨다 (실제 트레이 칸에는 표시하지 않음).
+const SEVEN_DISH_COUNT = 7;
+const SEPARATE_RICE_WEIGHT_GRAM = 75;
+
+const getSeparateRiceFood = (): Food => ({
+  sequence: -1,
+  mandatoryFlag: MandatoryFlag.No,
+  separatedFlag: SeparatedFlag.No,
+  capacityVolume: 0,
+  displayedSequence: -1,
+  typeCode: 'FT00001',
+  typeName: '밥/죽/면',
+  unitCode: 'GAM',
+  unitName: 'g',
+  code: 'SEPARATE_RICE',
+  name: '백미 (별도 섭취)',
+  seasonCode: '',
+  recipeDescription: '',
+  materials: [
+    {
+      code: 'MT00021345',
+      name: '멥쌀_백미_생것',
+      originalCode: 'R101-008000301-0000',
+      unitCode: 'GAM',
+      unitName: 'g',
+      recipeWeight: SEPARATE_RICE_WEIGHT_GRAM,
+      calculationWeight: SEPARATE_RICE_WEIGHT_GRAM,
+      nutrients: [
+        { code: 'ENG', name: '에너지', unitCode: 'KCAL', unitName: 'kcal', amount: 3.66 },
+        { code: 'PROTEIN', name: '단백질', unitCode: 'GAM', unitName: 'g', amount: 0.0681 },
+        { code: 'FAT', name: '지방', unitCode: 'GAM', unitName: 'g', amount: 0.0105 },
+        { code: 'CHO', name: '탄수화물', unitCode: 'GAM', unitName: 'g', amount: 0.7874 },
+        { code: 'SUGAR', name: '당류', unitCode: 'GAM', unitName: 'g', amount: 0.005 },
+        { code: 'FIBER', name: '식이섬유', unitCode: 'GAM', unitName: 'g', amount: 0.019 },
+        { code: 'CA', name: '칼슘', unitCode: 'MLGAM', unitName: 'mg', amount: 0.07 },
+        { code: 'FE', name: '철', unitCode: 'MLGAM', unitName: 'mg', amount: 0.0024 },
+        { code: 'P', name: '인', unitCode: 'MLGAM', unitName: 'mg', amount: 1.01 },
+        { code: 'K', name: '칼륨', unitCode: 'MLGAM', unitName: 'mg', amount: 0.88 },
+        { code: 'NA', name: '나트륨', unitCode: 'MLGAM', unitName: 'mg', amount: 0.02 },
+        { code: 'NIACIN', name: '니아신', unitCode: 'MLGAM', unitName: 'mg', amount: 0.01059 },
+        { code: 'RIBO', name: '리보플라빈', unitCode: 'MLGAM', unitName: 'mg', amount: 0.00028 },
+        { code: 'THIA', name: '티아민', unitCode: 'MLGAM', unitName: 'mg', amount: 0.00099 },
+        { code: 'MOIS', name: '수분', unitCode: 'GAM', unitName: 'g', amount: 0.13 },
+        { code: 'ASH', name: '회분', unitCode: 'GAM', unitName: 'g', amount: 0.004 }
+      ]
+    }
+  ]
+});
+
+// 7찬(7개 요리) 트레이일 때만 별도 섭취하는 백미 75g을 영양 계산에 더해준다.
+export const withSeparateRiceIfSevenDish = (foods: Food[]): Food[] => {
+  if (foods.length !== SEVEN_DISH_COUNT) return foods;
+  return [...foods, getSeparateRiceFood()];
 };
 
 export const calculateNutrientTotals = (foods: Food[]): NutrientTotal[] => {
@@ -935,6 +996,7 @@ export const groupMaterialsByCategory = (
           } else {
             // If not exists, create a new entry
             groupedMap[categoryId] = {
+              categoryId,
               categoryName,
               materialName: name,
               materialCode: code,
@@ -950,4 +1012,115 @@ export const groupMaterialsByCategory = (
 
   // Convert the map back into an array
   return Object.values(groupedMap);
+};
+
+/**
+ * 총 중량을 재료에 비율대로 나누되, 각 재료가 1g 단위로 떨어지게 맞춘다.
+ *
+ * 비율대로만 나누면 166.67g 같은 값이 나와 저울로 잴 수 없다. 그래서
+ *  1) 각 재료를 정수로 반올림한 뒤
+ *  2) 반올림 때문에 생긴 잔여분을 가장 큰 재료가 흡수한다.
+ * 그래야 모든 재료가 정수이면서 합계도 목표와 정확히 맞는다.
+ *
+ * calculationWeight(폐기율 반영 산출중량)는 사람이 저울로 재는 값이 아니므로
+ * 재료별 기존 비율을 유지한 채 따라 움직이기만 한다.
+ */
+export const distributeWeight = (
+  materials: Material[],
+  targetWeight: number
+): { materials: Material[]; totalWeight: number } => {
+  const totalRecipeWeight = materials.reduce(
+    (sum, material) => sum + (material.recipeWeight || 0),
+    0
+  );
+
+  if (totalRecipeWeight <= 0 || targetWeight <= 0 || materials.length === 0) {
+    return { materials, totalWeight: totalRecipeWeight };
+  }
+
+  // 재료마다 최소 1g 은 남아야 하므로 목표도 그만큼은 되어야 한다
+  const target = Math.max(materials.length, Math.round(targetWeight));
+
+  const wasteRatios = materials.map((material) =>
+    material.recipeWeight ? (material.calculationWeight || 0) / material.recipeWeight : 1
+  );
+
+  const rounded = materials.map((material) => {
+    const share = (material.recipeWeight || 0) / totalRecipeWeight;
+    // 재료가 통째로 사라지지 않게 최소 1g 은 남긴다
+    return Math.max(1, Math.round(target * share));
+  });
+
+  // 잔여분은 가장 큰 재료에 몰아준다 - 비율이 가장 덜 흔들린다
+  const diff = target - rounded.reduce((sum, weight) => sum + weight, 0);
+  if (diff !== 0) {
+    let largestIndex = 0;
+    rounded.forEach((weight, index) => {
+      if (weight > rounded[largestIndex]) largestIndex = index;
+    });
+    rounded[largestIndex] = Math.max(1, rounded[largestIndex] + diff);
+  }
+
+  return {
+    materials: materials.map((material, index) => ({
+      ...material,
+      recipeWeight: rounded[index],
+      calculationWeight: parseFloat((rounded[index] * wasteRatios[index]).toFixed(2))
+    })),
+    totalWeight: rounded.reduce((sum, weight) => sum + weight, 0)
+  };
+};
+
+/**
+ * 식단 전체 총 중량을 목표값에 맞춘다. 음식 구분 없이 모든 재료를 한 묶음으로 보고
+ * 비율대로 나누므로, 음식 사이의 비중은 그대로 유지된다.
+ */
+export const distributeDietWeight = (
+  foods: ITrayItem[],
+  targetWeight: number
+): ITrayItem[] => {
+  const flat: Material[] = foods.flatMap((food) => food.materials ?? []);
+  if (flat.length === 0) return foods;
+
+  const { materials: distributed } = distributeWeight(flat, targetWeight);
+
+  let cursor = 0;
+  return foods.map((food) => {
+    const count = (food.materials ?? []).length;
+    const slice = distributed.slice(cursor, cursor + count);
+    cursor += count;
+    return count > 0 ? { ...food, materials: slice } : food;
+  });
+};
+
+/** diet_mgmt.diet_nm 이 varchar(50) */
+const DIET_NAME_MAX_LENGTH = 50;
+
+/**
+ * 식단명 기본값을 지어 준다. "당뇨환자 식단 09/01" 꼴.
+ * 이름 짓기가 부담이라 ㅁㅁ·1111 같은 이름이 쌓이던 걸 막는 용도라,
+ * 이미 쓰는 이름이면 뒤에 번호를 붙여 그대로 저장해도 걸리지 않게 한다.
+ */
+export const buildDietNameSuggestion = (
+  standardName?: string,
+  existingNames: string[] = [],
+  today: Date = new Date()
+) => {
+  if (!standardName) return '';
+
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const date = String(today.getDate()).padStart(2, '0');
+  const base = `${standardName} ${month}/${date}`;
+
+  const taken = new Set(existingNames);
+
+  for (let index = 1; index <= 99; index += 1) {
+    const suffix = index === 1 ? '' : ` ${index}`;
+    const room = DIET_NAME_MAX_LENGTH - suffix.length;
+    const candidate = `${base.slice(0, room)}${suffix}`;
+
+    if (!taken.has(candidate)) return candidate;
+  }
+
+  return base.slice(0, DIET_NAME_MAX_LENGTH);
 };

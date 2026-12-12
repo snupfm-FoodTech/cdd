@@ -13,7 +13,7 @@ import MaterialTable from './material-table/material-table';
 import { FC, useEffect, useState, useTransition } from 'react';
 import NumberInputFloat from '@/components/number-input-float';
 import { Food } from '@/types/food.type';
-import { useSaveRecipe } from '@/hooks/diet.hook';
+import { useCreateRecipe, useSaveRecipe } from '@/hooks/diet.hook';
 import { toast } from '@/hooks/use-toast';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
@@ -23,7 +23,7 @@ import {
   setFoodIdentityAtom
 } from '@/atoms/foodIdentity';
 import useWait from '@/hooks/use-wait';
-import { Loader2 } from 'lucide-react';
+import { BookmarkPlus, Loader2 } from 'lucide-react';
 
 enum ETotalWeightMode {
   EDIT = 'edit',
@@ -82,6 +82,7 @@ const FoodDetailInfo: FC<FoodDetailInfoProps> = ({
   const [isPending, startTransition] = useTransition();
 
   const { mutateAsync: mutateAsyncRecipe } = useSaveRecipe();
+  const { mutate: createRecipe, isPending: isSavingRecipe } = useCreateRecipe();
 
   const startEditName = () => {
     setTempFoodName(getValues('foodName') ?? '');
@@ -135,6 +136,48 @@ const FoodDetailInfo: FC<FoodDetailInfoProps> = ({
         });
         onSaveMaterials(foodInfoValues);
       } catch (err) {}
+    });
+  };
+
+  /**
+   * 식단에서 구성한 음식을 재료 구성까지 통째로 내 레시피로 저장한다.
+   * 기존 "저장"(onSaveRecipe)은 이 식단 안에서 이름·조리법만 덮어쓰는 것이라
+   * 다른 식단에서 다시 쓸 수 없었다.
+   */
+  const handleSaveAsMyRecipe = () => {
+    const values = getValues() as FoodInfoFormValue;
+    const name = (values.foodName || '').trim();
+
+    if (!name) {
+      toast({ title: '음식명을 입력해주세요.', variant: 'destructive' });
+      return;
+    }
+    if (!food?.typeCode) {
+      toast({
+        title: '음식 분류를 알 수 없어 저장할 수 없습니다.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    const materialsToSave = (values.materials ?? []).filter(
+      (material) => (material.recipeWeight ?? 0) > 0
+    );
+    if (materialsToSave.length === 0) {
+      toast({
+        title: '재료가 있어야 레시피로 저장할 수 있습니다.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    createRecipe({
+      name,
+      typeCode: food.typeCode,
+      recipeDescription: values.recipeDescription || '',
+      materials: materialsToSave.map((material) => ({
+        code: material.code,
+        recipeWeight: material.recipeWeight
+      }))
     });
   };
 
@@ -254,7 +297,7 @@ const FoodDetailInfo: FC<FoodDetailInfoProps> = ({
             )}
 
             {totalWeightMode === ETotalWeightMode.EDIT ? (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -338,6 +381,17 @@ const FoodDetailInfo: FC<FoodDetailInfoProps> = ({
           onClick={handleCancel}
         >
           초기화
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="font-semibold"
+          variant="outline"
+          loading={isSavingRecipe}
+          onClick={handleSaveAsMyRecipe}
+        >
+          <BookmarkPlus className="mr-1 h-4 w-4" aria-hidden />
+          내 레시피로 저장
         </Button>
       </div>
     </div>

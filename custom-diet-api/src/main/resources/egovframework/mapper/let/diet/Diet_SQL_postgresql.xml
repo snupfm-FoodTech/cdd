@@ -9,6 +9,9 @@
         <result property="favouriteFlag" column="diet_fav_flg"/>
         <result property="trayId" column="tray_id"/>
         <result property="trayName" column="tray_nm"/>
+        <result property="standardCode" column="std_cd"/>
+        <result property="standardName" column="std_nm"/>
+        <result property="updatedAt" column="upd_dt"/>
     </resultMap>
     
    	<resultMap id = "diet_detail_dto" type="egovframework.let.diet.dto.DietDetailDto">
@@ -58,7 +61,9 @@
         <result property="typeCode" column="fd_tp_cd"/>
         <result property="typeName" column="fd_tp_nm"/>
         <result property="recipeDescription" column="fd_rcp_desc"/>
+        <result property="ownFlag" column="own_flg"/>
         <result property="materials" column="materials" typeHandler="egovframework.let.diet.type_handler.ListDietMaterialTypeHandler"/>
+        <result property="totalRecordNo" column="total_record_no"/>
     </resultMap>
     
     <resultMap id = "diet_food_nutrition_dto" type="egovframework.let.diet.dto.DietFoodNutritionDto">
@@ -201,6 +206,14 @@
         <result property="updDt" column="upd_dt"/>
     </resultMap>
     
+    <resultMap id = "food_entity" type="egovframework.let.diet.entity.FoodEntity">
+    	<id property="fdCd" column="fd_cd"/>
+    	<result property="fdNm" column="fd_nm"/>
+    	<result property="fdTpCd" column="fd_tp_cd"/>
+    	<result property="fdRcpDesc" column="fd_rcp_desc"/>
+    	<result property="ownUsrId" column="own_usr_id"/>
+    </resultMap>
+    
     <resultMap id = "diet_allergen_dto" type="egovframework.let.diet.dto.DietAllergenDto">
     	<id property="id" column="alrg_id"/>
     	<result property="name" column="alrg_nm"/>
@@ -224,7 +237,8 @@
     </select>
     
     <select id="findAllDietMgmt" resultMap="diet_common_dto">
-    	SELECT a.diet_id, a.diet_nm, a.diet_desc, a.diet_fav_flg, a.tray_id, a.tray_nm
+    	SELECT a.diet_id, a.diet_nm, a.diet_desc, a.diet_fav_flg, a.tray_id, a.tray_nm,
+		   a.std_cd, a.std_nm, TO_CHAR(COALESCE(a.upd_dt, a.cre_dt), 'YYYY-MM-DD"T"HH24:MI:SS') AS upd_dt
     	FROM diet_mgmt a
     	WHERE a.usr_id = #{usrId}
     	<if test="dietNm != null and dietNm != ''">
@@ -726,6 +740,92 @@
     		#{repTrayCd}, #{trayMandFlg}, #{creUsrId}, #{creDt}, #{updUsrId}, #{updDt})
     </insert>
     
+    <!-- ===== 식단 복사 ===== -->
+    <!-- 원본 식단 한 행을 새 이름으로 복제한다. tray_id 는 usr_tray 복사 후 copyUserTrays 가 채운다. -->
+    <!-- 새 diet_id 를 미리 뽑아 둔다. tray_id 와 같은 방식이라 생성키 회수에 기대지 않는다. -->
+    <select id="nextDietId" resultType="int">
+    	SELECT nextval('diet_mgmt_diet_id_seq')::int
+    </select>
+
+    <insert id="copyDietMgmt">
+    	INSERT INTO diet_mgmt (diet_id, usr_id, std_cd, std_nm, diet_nm, diet_desc, diet_fav_flg, tray_id, tray_nm,
+    		rep_tray_cd, tray_mand_flg, cre_usr_id, cre_dt, upd_usr_id, upd_dt)
+    	SELECT #{newDietId}, #{usrId}, std_cd, std_nm, #{newName}, diet_desc, 'N', NULL, tray_nm,
+    		rep_tray_cd, tray_mand_flg, #{usrId}, CURRENT_TIMESTAMP, #{usrId}, CURRENT_TIMESTAMP
+    	FROM diet_mgmt
+    	WHERE diet_id = #{srcDietId}
+    </insert>
+
+    <insert id="copyDietStdDtlMgmt">
+    	INSERT INTO diet_std_dtl_mgmt (diet_id, nutr_cd, nutr_mand_flg, nutr_wgt_fm, nutr_wgt_to, nutr_foml,
+    		cre_usr_id, cre_dt, upd_usr_id, upd_dt)
+    	SELECT #{newDietId}, nutr_cd, nutr_mand_flg, nutr_wgt_fm, nutr_wgt_to, nutr_foml,
+    		#{usrId}, CURRENT_TIMESTAMP, #{usrId}, CURRENT_TIMESTAMP
+    	FROM diet_std_dtl_mgmt
+    	WHERE diet_id = #{srcDietId}
+    </insert>
+
+    <insert id="copyDietTrayDtlMgmt">
+    	INSERT INTO diet_tray_dtl_mgmt (diet_id, fd_seq, fd_nm, fd_mand_flg, fd_sep_flg, fd_capa_vol,
+    		fd_tp_cd, unit_cd, fd_cd, fd_rcp_desc, cre_usr_id, cre_dt, upd_usr_id, upd_dt)
+    	SELECT #{newDietId}, fd_seq, fd_nm, fd_mand_flg, fd_sep_flg, fd_capa_vol,
+    		fd_tp_cd, unit_cd, fd_cd, fd_rcp_desc, #{usrId}, CURRENT_TIMESTAMP, #{usrId}, CURRENT_TIMESTAMP
+    	FROM diet_tray_dtl_mgmt
+    	WHERE diet_id = #{srcDietId}
+    </insert>
+
+    <!-- 재료 스냅샷까지 그대로 옮겨야 복사본이 원본과 같은 영양값을 갖는다 -->
+    <insert id="copyDietFdDtlMgmt">
+    	INSERT INTO diet_fd_dtl_mgmt (diet_id, fd_seq, mat_cd, mat_rcp_wgt, mat_calc_wgt, mat_prc, rct_incl_flg,
+    		cre_usr_id, cre_dt, upd_usr_id, upd_dt)
+    	SELECT #{newDietId}, fd_seq, mat_cd, mat_rcp_wgt, mat_calc_wgt, mat_prc, rct_incl_flg,
+    		#{usrId}, CURRENT_TIMESTAMP, #{usrId}, CURRENT_TIMESTAMP
+    	FROM diet_fd_dtl_mgmt
+    	WHERE diet_id = #{srcDietId}
+    </insert>
+
+    <insert id="copyDietAlrgMgmt">
+    	INSERT INTO diet_alrg_mgmt (diet_id, alrg_id, cre_usr_id, cre_dt, upd_usr_id, upd_dt)
+    	SELECT #{newDietId}, alrg_id, #{usrId}, CURRENT_TIMESTAMP, #{usrId}, CURRENT_TIMESTAMP
+    	FROM diet_alrg_mgmt
+    	WHERE diet_id = #{srcDietId}
+    </insert>
+
+    <!--
+    	식판 템플릿은 식단마다 별도 행이라 새 tray_id 를 뽑아 복제한다.
+    	src 를 세 번 참조하므로 MATERIALIZED 로 고정해야 nextval 이 재평가되지 않는다.
+    	마지막 UPDATE 로 원본의 대표 식판에 대응하는 새 tray_id 를 복사본에 꽂는다.
+    -->
+    <update id="copyUserTrays">
+    	WITH src AS MATERIALIZED (
+    		SELECT t.tray_id AS old_id,
+    		       nextval('usr_tray_mgmt_tray_id_seq')::int AS new_id,
+    		       t.tray_nm, t.rep_tray_cd, t.tray_mand_flg
+    		FROM usr_tray_mgmt t
+    		WHERE t.diet_id = #{srcDietId}
+    	), ins_tray AS (
+    		INSERT INTO usr_tray_mgmt (tray_id, usr_id, tray_nm, rep_tray_cd, tray_mand_flg, diet_id,
+    			cre_usr_id, cre_dt, upd_usr_id, upd_dt)
+    		SELECT new_id, #{usrId}, tray_nm, rep_tray_cd, tray_mand_flg, #{newDietId},
+    			#{usrId}, CURRENT_TIMESTAMP, #{usrId}, CURRENT_TIMESTAMP
+    		FROM src
+    	), ins_tray_dtl AS (
+    		INSERT INTO usr_tray_dtl_mgmt (tray_id, fd_seq, fd_mand_flg, fd_sep_flg, fd_capa_vol, unit_cd, fd_tp_cd,
+    			cre_usr_id, cre_dt, upd_usr_id, upd_dt)
+    		SELECT s.new_id, d.fd_seq, d.fd_mand_flg, d.fd_sep_flg, d.fd_capa_vol, d.unit_cd, d.fd_tp_cd,
+    			#{usrId}, CURRENT_TIMESTAMP, #{usrId}, CURRENT_TIMESTAMP
+    		FROM usr_tray_dtl_mgmt d
+    		INNER JOIN src s ON s.old_id = d.tray_id
+    	)
+    	UPDATE diet_mgmt
+    	SET tray_id = (
+    		SELECT s.new_id
+    		FROM src s
+    		INNER JOIN diet_mgmt od ON od.diet_id = #{srcDietId} AND od.tray_id = s.old_id
+    	)
+    	WHERE diet_id = #{newDietId}
+    </update>
+
     <insert id="addNewDietStdDtlMgmt">
     	INSERT INTO diet_std_dtl_mgmt (diet_id, nutr_cd, nutr_mand_flg, nutr_wgt_fm, nutr_wgt_to, nutr_foml,
     		cre_usr_id, cre_dt, upd_usr_id, upd_dt)
@@ -1226,6 +1326,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND ENG &lt;= 800.0 * ${ratio}
 		                                    AND NA &lt;= 1350.0 * ${ratio}
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1259,6 +1360,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND ENG &lt;= 800.0 * ${ratio}
 		                                AND NA &lt;= 1350.0 * ${ratio}
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1333,6 +1435,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND ENG &lt;= 800.0 * ${ratio}
 		                                    AND NA &lt;= 650.0 * ${ratio}
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1364,6 +1467,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND ENG &lt;= 800.0 * ${ratio}
 		                                AND NA &lt;= 650.0 * ${ratio}
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1444,6 +1548,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND ENG &lt;= 800.0 * ${ratio}
 		                                    AND NA &lt;= 1350.0 * ${ratio}
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1478,6 +1583,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND ENG &lt;= 800.0 * ${ratio}
 		                                AND NA &lt;= 1350.0 * ${ratio}
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1543,6 +1649,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND sugar_calc_wgt_rto &lt; 5.0 / 100
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 											AND (
@@ -1569,6 +1676,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND sugar_calc_wgt_rto &lt; 5.0 / 100
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 										AND (
@@ -1633,6 +1741,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND na_calc_wgt_rto &lt; 120.0 / 100
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 											AND (
@@ -1659,6 +1768,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND na_calc_wgt_rto &lt; 120.0 / 100
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 										AND (
@@ -1723,6 +1833,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND protein_eng_rto &gt;= 5.5 / 100
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 											AND (
@@ -1749,6 +1860,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND protein_eng_rto &gt;= 5.5 / 100
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 										AND (
@@ -1822,6 +1934,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND ENG &lt;= 800.0 * ${ratio}
 		                                    AND NA &lt;= 650.0 * ${ratio}
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1853,6 +1966,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND ENG &lt;= 800.0 * ${ratio}
 		                                AND NA &lt;= 650.0 * ${ratio}
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -1933,6 +2047,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND ENG &lt;= 800.0 * ${ratio}
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 											AND (
@@ -1966,6 +2081,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND ENG &lt;= 800.0 * ${ratio}
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 										AND (
@@ -2048,6 +2164,7 @@
 		                                WHERE
 		                                    1 = 1
 		                                    AND fd_tp_cd = #{item.typeCode}
+		                                    AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                    AND ENG &lt;= 600.0 * ${ratio}
 		                                    AND NA &lt;= 1000.0 * ${ratio}
 											<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -2083,6 +2200,7 @@
 		                            WHERE
 		                                1 = 1
 		                                AND fd_tp_cd = #{item.typeCode}
+		                                AND fd_cd NOT IN (SELECT fd_cd FROM mst_fd WHERE own_usr_id IS NOT NULL)
 		                                AND ENG &lt;= 600.0 * ${ratio}
 		                                AND NA &lt;= 1000.0 * ${ratio}
 										<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
@@ -2422,6 +2540,7 @@
 				AND fdtp.intg_cd_val_ctnt = a.fd_tp_cd
 			)
 			WHERE a.fd_cd = #{fdCd}
+			AND (a.own_usr_id IS NULL OR a.own_usr_id = #{usrId})
 			GROUP BY a.fd_cd, a.fd_nm, a.fd_tp_cd, a.fd_rcp_desc,
 				fdtp.intg_cd_dp_val_desc
 		) sub1
@@ -2461,6 +2580,7 @@
 				FROM mst_fd fd
 				INNER JOIN mst_fd_nutr fdnutr ON fd.fd_cd = fdnutr.fd_cd 
 				WHERE 1 = 1
+				AND fd.own_usr_id IS NULL
 				<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 						AND (
 						fdnutr.alrg_ids IS NULL 
@@ -2491,7 +2611,108 @@
 		</if>
 		LIMIT ${limit}
 	</select>
-    
+
+    <select id="findAllFoodWithPaging" resultMap="diet_food_dto">
+		SELECT
+			fd_cd, fd_nm, fd_tp_cd, fd_tp_nm, fd_rcp_desc, total_record_no
+		FROM (
+			SELECT
+				fd.fd_cd,
+				fd.fd_nm,
+				fd.fd_tp_cd,
+				fdtp.intg_cd_dp_val_desc AS fd_tp_nm,
+				fd.fd_rcp_desc,
+				count(*) OVER() AS total_record_no
+			FROM mst_fd fd
+			INNER JOIN mst_fd_nutr fdnutr ON fd.fd_cd = fdnutr.fd_cd
+			LEFT OUTER JOIN com_intg_cd_dtl fdtp ON (
+				fdtp.intg_cd = 'CD00013'
+				AND fdtp.intg_cd_val_ctnt = fd.fd_tp_cd
+			)
+			WHERE 1 = 1
+				AND fd.own_usr_id IS NULL
+			<if test="fdTpCd != null and fdTpCd != ''">
+				AND fd.fd_tp_cd = #{fdTpCd}
+			</if>
+			<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
+				AND (
+					fdnutr.alrg_ids IS NULL
+					OR NOT (
+						fdnutr.alrg_ids &amp;&amp; #{excludedAllergenIds,
+										jdbcType=ARRAY,
+										javaType=java.util.List,
+										typeHandler=egovframework.com.config.mybatis.JdbcArrayAndJavaListTypeHandler}
+					)
+				)
+			</if>
+			<if test="keyword != null and keyword != ''">
+			<bind name="keyword" value="'%' + keyword.trim().toUpperCase() + '%'" />
+				AND UPPER(fd.fd_nm) LIKE #{keyword}
+			</if>
+			<if test="matCd != null and matCd != ''">
+				AND EXISTS (
+					SELECT 1
+					FROM tmpl_fd tf
+					WHERE tf.tmpl_fd_cd = fd.fd_cd
+					AND tf.tmpl_mat_cd = #{matCd}
+				)
+			</if>
+		) sub
+		ORDER BY fd_nm COLLATE "ko-KR-x-icu"
+		<if test="offset != null">
+		OFFSET #{offset}
+		</if>
+		<if test="limit != null">
+		LIMIT #{limit}
+		</if>
+    </select>
+
+    <select id="findMyFoodsWithPaging" resultMap="diet_food_dto">
+		SELECT
+			fd_cd, fd_nm, fd_tp_cd, fd_tp_nm, fd_rcp_desc, own_flg, total_record_no
+		FROM (
+			SELECT
+				usr.fd_cd,
+				usr.fd_nm,
+				fd.fd_tp_cd,
+				fdtp.intg_cd_dp_val_desc AS fd_tp_nm,
+				usr.fd_rcp_desc,
+				usr.upd_dt,
+				usr.cre_dt,
+				CASE WHEN fd.own_usr_id IS NULL THEN 'N' ELSE 'Y' END AS own_flg,
+				count(*) OVER() AS total_record_no
+			FROM usr_fd_mgmt usr
+			INNER JOIN mst_fd fd ON usr.fd_cd = fd.fd_cd
+			LEFT OUTER JOIN com_intg_cd_dtl fdtp ON (
+				fdtp.intg_cd = 'CD00013'
+				AND fdtp.intg_cd_val_ctnt = fd.fd_tp_cd
+			)
+			WHERE usr.usr_id = #{usrId}
+			<if test="fdTpCd != null and fdTpCd != ''">
+				AND fd.fd_tp_cd = #{fdTpCd}
+			</if>
+			<if test="keyword != null and keyword != ''">
+			<bind name="keyword" value="'%' + keyword.trim().toUpperCase() + '%'" />
+				AND UPPER(usr.fd_nm) LIKE #{keyword}
+			</if>
+			<if test="matCd != null and matCd != ''">
+				AND EXISTS (
+					SELECT 1
+					FROM tmpl_fd tf
+					WHERE tf.tmpl_fd_cd = usr.fd_cd
+					AND tf.tmpl_mat_cd = #{matCd}
+				)
+			</if>
+		) sub
+		ORDER BY COALESCE(upd_dt, cre_dt) DESC
+		<if test="offset != null">
+		OFFSET #{offset}
+		</if>
+		<if test="limit != null">
+		LIMIT #{limit}
+		</if>
+    </select>
+
     <select id="recommendFood" resultMap="diet_food_dto">
 		SELECT
 			rec.recommend_fd_cd AS fd_cd,
@@ -2534,6 +2755,7 @@
 		INNER JOIN mst_fd_nutr fdnutr
 			ON fdnutr.fd_cd = fd.fd_cd
 		WHERE fd.fd_tp_cd = #{fdTpCd}
+		AND fd.own_usr_id IS NULL
 		<if test="excludedAllergenIds != null and !excludedAllergenIds.isEmpty()">
 			AND (
 				fdnutr.alrg_ids IS NULL
@@ -2702,12 +2924,12 @@
 										typeHandler=egovframework.com.config.mybatis.JdbcArrayAndJavaListTypeHandler})
 				)
 		        </if>
-		        <if test="keyword != null and keyword != ''">
-		        <bind name="keyword" value="'%' + keyword.trim().toUpperCase() + '%'" />
+		        <if test="keywords != null and !keywords.isEmpty()">
 		        AND (
-		                UPPER(mat.mat_org_nm) LIKE #{keyword} 
-		            OR
-		                UPPER(mat.mat_org_cd) LIKE #{keyword}
+		            <foreach collection="keywords" item="kw" separator=" OR ">
+		                UPPER(mat.mat_org_nm) LIKE '%' || UPPER(#{kw}) || '%'
+		                OR UPPER(mat.mat_org_cd) LIKE '%' || UPPER(#{kw}) || '%'
+		            </foreach>
 		            )
 		        </if>
 		        <if test="matCdList != null and matCdList.size() > 0">
@@ -2720,6 +2942,15 @@
 		        <if test='representativeId != null'>
 		        AND mat.mat_rep_id = #{representativeId}
 		        </if>
+		        <!-- 바깥 정렬과 같은 기준. 여기 정렬이 "어떤 행이 이 페이지에 들어오나"를 정한다. -->
+		        ORDER BY
+		            CASE LEFT(mat.mat_org_cd, 1)
+		                WHEN 'R' THEN 0
+		                WHEN 'M' THEN 1
+		                WHEN 'D' THEN 2
+		                ELSE 3
+		            END,
+		            mat.mat_org_nm COLLATE "ko-KR-x-icu"
 		        <if test="offset != null">
 		        OFFSET #{offset}
 		        </if>
@@ -2760,9 +2991,21 @@
 		        ,a.total_record_no
 		        </if>
 		) sub 
-		<if test="representativeId != null or matCdList != null">
-		ORDER BY mat_org_nm COLLATE "ko-KR-x-icu"
-		</if>
+		<!--
+			mat_org_cd 앞글자가 재료의 출처다. R=원재료(식품성분표), M=직접 등록,
+			D=조리식품, P=가공식품(제품). 제품이 7만 6천 건으로 압도적이라
+			순서를 두지 않으면 원재료가 뒤로 밀려 안 보인다.
+			검색어가 없는 첫 목록에도 같은 순서가 필요해 조건 없이 적용한다.
+			안쪽 서브쿼리 정렬은 GROUP BY 를 지나며 흐트러지므로 여기서 다시 세운다.
+		-->
+		ORDER BY
+		    CASE LEFT(mat_org_cd, 1)
+		        WHEN 'R' THEN 0
+		        WHEN 'M' THEN 1
+		        WHEN 'D' THEN 2
+		        ELSE 3
+		    END,
+		    mat_org_nm COLLATE "ko-KR-x-icu"
     </select>
     
     <select id="findMaterialType" resultMap="diet_material_type_dto">
@@ -3370,4 +3613,341 @@
 		) sub1
 		GROUP BY fd_cd
 	</select>
+
+    <!-- ================= 사용자 레시피 (사용자가 직접 만든 음식) ================= -->
+
+    <insert id="addUserRecipe" useGeneratedKeys="true" keyProperty="fdCd" keyColumn="fd_cd">
+    	INSERT INTO mst_fd (fd_nm, fd_tp_cd, fd_rcp_desc, own_usr_id)
+    	VALUES (#{fdNm}, #{fdTpCd}, #{fdRcpDesc}, #{ownUsrId})
+    </insert>
+
+    <select id="findUserRecipeByFdCd" resultMap="food_entity">
+    	SELECT fd_cd, fd_nm, fd_tp_cd, fd_rcp_desc, own_usr_id
+    	FROM mst_fd
+    	WHERE fd_cd = #{fdCd}
+    	AND own_usr_id IS NOT NULL
+    </select>
+
+    <update id="updateUserRecipe">
+    	UPDATE mst_fd
+    	SET fd_nm = #{fdNm},
+    		fd_tp_cd = #{fdTpCd},
+    		fd_rcp_desc = #{fdRcpDesc}
+    	WHERE fd_cd = #{fdCd}
+    	AND own_usr_id = #{ownUsrId}
+    </update>
+
+    <delete id="deleteUserRecipe">
+    	DELETE FROM mst_fd
+    	WHERE fd_cd = #{fdCd}
+    	AND own_usr_id = #{ownUsrId}
+    </delete>
+
+    <!-- 저장된 식단이 참조 중이면 삭제를 막는다 (diet_tray_dtl_mgmt 의 FK 는 ON DELETE CASCADE 라 조용히 지워진다) -->
+    <select id="checkUserRecipeInUse" resultType="boolean">
+    	SELECT EXISTS (
+    		SELECT 1
+    		FROM diet_tray_dtl_mgmt
+    		WHERE fd_cd = #{fdCd}
+    	)
+    </select>
+
+    <insert id="addRecipeMaterials">
+    	INSERT INTO tmpl_fd (tmpl_fd_cd, tmpl_mat_cd, tmpl_mat_rcp_wgt, tmpl_mat_calc_wgt)
+    	VALUES
+    	<foreach collection="list" item="item" separator=",">
+    		(#{item.tmplFdCd}, #{item.tmplMatCd}, #{item.tmplMatRcpWgt}, #{item.tmplMatCalcWgt})
+    	</foreach>
+    </insert>
+
+    <delete id="deleteRecipeMaterials">
+    	DELETE FROM tmpl_fd
+    	WHERE tmpl_fd_cd = #{fdCd}
+    </delete>
+
+    <delete id="deleteFoodNutrition">
+    	DELETE FROM mst_fd_nutr
+    	WHERE fd_cd = #{fdCd}
+    </delete>
+
+    <delete id="deleteUserFood">
+    	DELETE FROM usr_fd_mgmt
+    	WHERE usr_id = #{usrId}
+    	AND fd_cd = #{fdCd}
+    </delete>
+
+    <!-- 재료 구성이 바뀐 음식 하나의 집계 영양성분을 다시 계산해 저장한다.
+         계산식은 findFoodNutritionDataForUpsert 와 동일하며, 대상만 fd_cd 하나로 좁혔다. -->
+    <insert id="upsertFoodNutritionByFdCd">
+    	INSERT INTO mst_fd_nutr (
+    		fd_cd, fd_tp_cd, ttl_rcp_wgt, ttl_calc_wgt,
+    		eng, protein, fat, cho, sugar, fiber, ca, fe, p, k, na, vita, reti, caro, thia, ribo, niacin, vitc, chole, sfa, trans, mois, ash, vitd,
+    		sugar_calc_wgt_rto, na_calc_wgt_rto, eng_calc_wgt_rto, protein_eng_rto, alrg_ids)
+    	SELECT
+    		agg.fd_cd,
+    		agg.fd_tp_cd,
+    		agg.ttl_rcp_wgt,
+    		agg.ttl_calc_wgt,
+    		agg.eng,
+    		agg.protein,
+    		agg.fat,
+    		agg.cho,
+    		agg.sugar,
+    		agg.fiber,
+    		agg.ca,
+    		agg.fe,
+    		agg.p,
+    		agg.k,
+    		agg.na,
+    		agg.vita,
+    		agg.reti,
+    		agg.caro,
+    		agg.thia,
+    		agg.ribo,
+    		agg.niacin,
+    		agg.vitc,
+    		agg.chole,
+    		agg.sfa,
+    		agg.trans,
+    		agg.mois,
+    		agg.ash,
+    		agg.vitd,
+    		agg.sugar / (CASE WHEN agg.ttl_calc_wgt = 0 THEN NULL ELSE agg.ttl_calc_wgt END),
+    		agg.na / (CASE WHEN agg.ttl_calc_wgt = 0 THEN NULL ELSE agg.ttl_calc_wgt END),
+    		agg.eng / (CASE WHEN agg.ttl_calc_wgt = 0 THEN NULL ELSE agg.ttl_calc_wgt END),
+    		agg.protein / (CASE WHEN agg.eng = 0 THEN NULL ELSE agg.eng END),
+    		(
+    			SELECT ARRAY_AGG(DISTINCT matalrg.alrg_id ORDER BY matalrg.alrg_id)
+    			FROM tmpl_fd tmplfd
+    			INNER JOIN tmpl_mat_alrg matalrg ON tmplfd.tmpl_mat_cd = matalrg.mat_cd
+    			WHERE tmplfd.tmpl_fd_cd = agg.fd_cd
+    		)
+    	FROM (
+    		SELECT
+    			sub.fd_cd,
+    			sub.fd_tp_cd,
+    			COALESCE(sum(sub.tmpl_mat_rcp_wgt), 0) AS ttl_rcp_wgt,
+    			COALESCE(sum(sub.tmpl_mat_calc_wgt), 0) AS ttl_calc_wgt,
+    			sum(sub.eng) AS eng,
+    			sum(sub.protein) AS protein,
+    			sum(sub.fat) AS fat,
+    			sum(sub.cho) AS cho,
+    			sum(sub.sugar) AS sugar,
+    			sum(sub.fiber) AS fiber,
+    			sum(sub.ca) AS ca,
+    			sum(sub.fe) AS fe,
+    			sum(sub.p) AS p,
+    			sum(sub.k) AS k,
+    			sum(sub.na) AS na,
+    			sum(sub.vita) AS vita,
+    			sum(sub.reti) AS reti,
+    			sum(sub.caro) AS caro,
+    			sum(sub.thia) AS thia,
+    			sum(sub.ribo) AS ribo,
+    			sum(sub.niacin) AS niacin,
+    			sum(sub.vitc) AS vitc,
+    			sum(sub.chole) AS chole,
+    			sum(sub.sfa) AS sfa,
+    			sum(sub.trans) AS trans,
+    			sum(sub.mois) AS mois,
+    			sum(sub.ash) AS ash,
+    			sum(sub.vitd) AS vitd
+    		FROM (
+    			SELECT
+    				fd.fd_cd,
+    				fd.fd_tp_cd,
+    				tmplfd.tmpl_mat_rcp_wgt,
+    				tmplfd.tmpl_mat_calc_wgt,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'ENG' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS eng,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'PROTEIN' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS protein,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'FAT' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS fat,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'CHO' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS cho,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'SUGAR' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS sugar,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'FIBER' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS fiber,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'CA' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS ca,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'FE' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS fe,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'P' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS p,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'K' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS k,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'NA' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS na,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'VITA' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS vita,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'RETI' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS reti,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'CARO' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS caro,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'THIA' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS thia,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'RIBO' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS ribo,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'NIACIN' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS niacin,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'VITC' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS vitc,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'CHOLE' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS chole,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'SFA' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS sfa,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'TRANS' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS trans,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'MOIS' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS mois,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'ASH' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS ash,
+    				sum(
+    					CASE
+    						WHEN tmplmat.tmpl_nutr_cd = 'VITD' THEN tmplfd.tmpl_mat_calc_wgt * tmplmat.tmpl_nutr_amt / tmplmat.tmpl_mat_wgt
+    						ELSE 0
+    					END
+    				) AS vitd
+    			FROM mst_fd fd
+    			LEFT OUTER JOIN tmpl_fd tmplfd ON fd.fd_cd = tmplfd.tmpl_fd_cd
+    			LEFT OUTER JOIN tmpl_mat tmplmat ON tmplfd.tmpl_mat_cd = tmplmat.tmpl_mat_cd
+    			WHERE fd.fd_cd = #{fdCd}
+    			GROUP BY
+    				fd.fd_cd,
+    				tmplfd.tmpl_mat_cd,
+    				tmplfd.tmpl_mat_rcp_wgt,
+    				tmplfd.tmpl_mat_calc_wgt
+    		) sub
+    		GROUP BY
+    			sub.fd_cd,
+    			sub.fd_tp_cd
+    	) agg
+    	ON CONFLICT (fd_cd) DO UPDATE SET
+    		fd_tp_cd = EXCLUDED.fd_tp_cd,
+    		ttl_rcp_wgt = EXCLUDED.ttl_rcp_wgt,
+    		ttl_calc_wgt = EXCLUDED.ttl_calc_wgt,
+    		eng = EXCLUDED.eng,
+    		protein = EXCLUDED.protein,
+    		fat = EXCLUDED.fat,
+    		cho = EXCLUDED.cho,
+    		sugar = EXCLUDED.sugar,
+    		fiber = EXCLUDED.fiber,
+    		ca = EXCLUDED.ca,
+    		fe = EXCLUDED.fe,
+    		p = EXCLUDED.p,
+    		k = EXCLUDED.k,
+    		na = EXCLUDED.na,
+    		vita = EXCLUDED.vita,
+    		reti = EXCLUDED.reti,
+    		caro = EXCLUDED.caro,
+    		thia = EXCLUDED.thia,
+    		ribo = EXCLUDED.ribo,
+    		niacin = EXCLUDED.niacin,
+    		vitc = EXCLUDED.vitc,
+    		chole = EXCLUDED.chole,
+    		sfa = EXCLUDED.sfa,
+    		trans = EXCLUDED.trans,
+    		mois = EXCLUDED.mois,
+    		ash = EXCLUDED.ash,
+    		vitd = EXCLUDED.vitd,
+    		sugar_calc_wgt_rto = EXCLUDED.sugar_calc_wgt_rto,
+    		na_calc_wgt_rto = EXCLUDED.na_calc_wgt_rto,
+    		eng_calc_wgt_rto = EXCLUDED.eng_calc_wgt_rto,
+    		protein_eng_rto = EXCLUDED.protein_eng_rto,
+    		alrg_ids = EXCLUDED.alrg_ids
+    </insert>
 </mapper>

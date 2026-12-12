@@ -38,13 +38,18 @@ import egovframework.let.diet.entity.DietStandardDetailEntity;
 import egovframework.let.diet.entity.DietTrayDetailEntity;
 import egovframework.let.diet.entity.MaterialEntity;
 import egovframework.let.diet.entity.TemplateMaterialEntity;
+import egovframework.let.diet.entity.FoodEntity;
+import egovframework.let.diet.entity.TemplateFoodEntity;
 import egovframework.let.diet.entity.UserFoodEntity;
 import egovframework.let.diet.entity.UserTrayDetailEntity;
 import egovframework.let.diet.entity.UserTrayEntity;
 import egovframework.let.diet.dto.MyMaterialDto;
 import egovframework.let.diet.param.CheckAllergenFoodMaterialParam;
 import egovframework.let.diet.param.FindAllDietParam;
+import egovframework.let.diet.param.FindAllFoodParam;
 import egovframework.let.diet.param.FindAllMaterialParam;
+import egovframework.let.diet.util.MaterialSearchKeyword;
+import egovframework.let.diet.param.FindMyFoodsParam;
 import egovframework.let.diet.param.FindMyMaterialsParam;
 
 
@@ -83,6 +88,31 @@ public class DietDAO extends EgovAbstractMapper {
 	@Audited
 	public void addNewDietMgmt(DietEntity entity) {
 		insert("DietDAO.addNewDietMgmt", entity);
+	}
+	
+	/**
+	 * 식단 한 벌(영양기준·음식·재료 스냅샷·알레르기·식판 템플릿)을 통째로 복제하고 새 dietId 를 돌려준다.
+	 * 호출 측 트랜잭션 안에서 실행되어야 한다.
+	 */
+	public int copyDiet(int srcDietId, int usrId, String newName) {
+		Map<String, Object> param = new HashMap<>();
+		param.put("srcDietId", srcDietId);
+		param.put("usrId", usrId);
+		param.put("newName", newName);
+
+		// 새 diet_id 를 먼저 확보한다 (tray_id 는 copyUserTrays 가 채운다)
+		Integer newDietId = selectOne("DietDAO.nextDietId");
+		param.put("newDietId", newDietId);
+
+		insert("DietDAO.copyDietMgmt", param);
+
+		insert("DietDAO.copyDietStdDtlMgmt", param);
+		insert("DietDAO.copyDietTrayDtlMgmt", param);
+		insert("DietDAO.copyDietFdDtlMgmt", param);
+		insert("DietDAO.copyDietAlrgMgmt", param);
+		update("DietDAO.copyUserTrays", param);
+
+		return newDietId;
 	}
 	
 	@Audited
@@ -239,7 +269,31 @@ public class DietDAO extends EgovAbstractMapper {
 		
 		return selectList("DietDAO.findAllFood", param);
 	}
-	
+
+	public List<DietFoodDto> findAllFoodWithPaging(FindAllFoodParam param) {
+		Map<String, Object> sqlParams = new HashMap<>();
+		sqlParams.put("offset", param.getOffset());
+		sqlParams.put("limit", param.getLimit());
+		sqlParams.put("keyword", param.getKeyword());
+		sqlParams.put("fdTpCd", param.getFdTpCd());
+		sqlParams.put("matCd", param.getMatCd());
+		sqlParams.put("excludedAllergenIds", param.getExcludedAllergenIds());
+
+		return selectList("DietDAO.findAllFoodWithPaging", sqlParams);
+	}
+
+	public List<DietFoodDto> findMyFoodsWithPaging(FindMyFoodsParam param) {
+		Map<String, Object> sqlParams = new HashMap<>();
+		sqlParams.put("offset", param.getOffset());
+		sqlParams.put("limit", param.getLimit());
+		sqlParams.put("keyword", param.getKeyword());
+		sqlParams.put("fdTpCd", param.getFdTpCd());
+		sqlParams.put("matCd", param.getMatCd());
+		sqlParams.put("usrId", param.getUsrId());
+
+		return selectList("DietDAO.findMyFoodsWithPaging", sqlParams);
+	}
+
 	public List<DietFoodDto> recommendFood(int limit, String fdCd, String fdTpCd, List<String> excludedFdCds, List<Integer> excludedAllergenIds) {
 		Map<String, Object> param = new HashMap<>();
 		param.put("limit", limit);
@@ -336,12 +390,62 @@ public class DietDAO extends EgovAbstractMapper {
 		update("DietDAO.updateUserFood", entity);
 	};
 
+
+	//user recipes (사용자가 재료까지 직접 구성해 만든 음식)
+	public void addUserRecipe(FoodEntity entity) {
+		insert("DietDAO.addUserRecipe", entity);
+	}
+
+	public Optional<FoodEntity> findUserRecipeByFdCd(String fdCd) {
+		return Optional.ofNullable(selectOne("DietDAO.findUserRecipeByFdCd", fdCd));
+	}
+
+	public void updateUserRecipe(FoodEntity entity) {
+		update("DietDAO.updateUserRecipe", entity);
+	}
+
+	public void deleteUserRecipe(String fdCd, int ownUsrId) {
+		Map<String, Object> param = new HashMap<>();
+		param.put("fdCd", fdCd);
+		param.put("ownUsrId", ownUsrId);
+		delete("DietDAO.deleteUserRecipe", param);
+	}
+
+	public boolean checkUserRecipeInUse(String fdCd) {
+		return selectOne("DietDAO.checkUserRecipeInUse", fdCd);
+	}
+
+	public void addRecipeMaterials(List<TemplateFoodEntity> materials) {
+		insert("DietDAO.addRecipeMaterials", materials);
+	}
+
+	public void deleteRecipeMaterials(String fdCd) {
+		delete("DietDAO.deleteRecipeMaterials", fdCd);
+	}
+
+	public void deleteFoodNutrition(String fdCd) {
+		delete("DietDAO.deleteFoodNutrition", fdCd);
+	}
+
+	public void deleteUserFood(int usrId, String fdCd) {
+		Map<String, Object> param = new HashMap<>();
+		param.put("usrId", usrId);
+		param.put("fdCd", fdCd);
+		delete("DietDAO.deleteUserFood", param);
+	}
+
+	public void upsertFoodNutritionByFdCd(String fdCd) {
+		insert("DietDAO.upsertFoodNutritionByFdCd", fdCd);
+	}
+
 	//materials	
 	public List<DietMaterialDto> findAllMaterial(FindAllMaterialParam param) {
 		Map<String, Object> sqlParams = new HashMap<>();
 		sqlParams.put("offset", param.getOffset());
 		sqlParams.put("limit", param.getLimit());
 		sqlParams.put("keyword", param.getKeyword());
+		// 표기가 갈리는 재료(쇠고기/소고기 등)를 한쪽으로만 검색해도 찾히도록 확장한다
+		sqlParams.put("keywords", MaterialSearchKeyword.expand(param.getKeyword()));
 		sqlParams.put("matCdList", param.getMatCdList());
 		sqlParams.put("representativeId", param.getRepresentativeId());
 		sqlParams.put("excludedAllergenIds", param.getExcludedAllergenIds());

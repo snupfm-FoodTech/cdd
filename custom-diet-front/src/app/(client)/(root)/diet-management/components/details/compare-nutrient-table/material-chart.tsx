@@ -1,8 +1,8 @@
-import React from 'react';
-import MaterialPercentBlock from './material-percent-block';
 import { NutrientCompare } from '@/types/diet.type';
 import { GroupedMaterial } from '@/types/food.type';
+import React from 'react';
 import MaterialBarChart from './material-bar-chart';
+import MaterialPercentBlock from './material-percent-block';
 
 interface MaterialChartProps {
   nutrients: NutrientCompare[];
@@ -11,25 +11,23 @@ interface MaterialChartProps {
 
 const MaterialChart = ({ nutrients, groupMaterials }: MaterialChartProps) => {
   return (
-    <>
-      <h3 className="mb-4 text-xl font-semibold tracking-tight">
-        열량 영양소 구성
-      </h3>
+    <div className="space-y-4">
+      <section className="rounded-lg border bg-white p-5">
+        <header className="mb-5">
+          <h3 className="text-lg font-semibold tracking-tight">
+            열량 · 영양소 구성
+          </h3>
+        </header>
+        <MaterialPercentBlock nutrients={nutrients} />
+      </section>
 
-      {/* Percentage Block */}
-
-      <MaterialPercentBlock nutrients={nutrients} />
-
-      <p className="my-4">
-        <span className="mr-2 text-xl font-semibold tracking-tight">
-          식품군 정보
-        </span>
-        <span className="text-sm text-secondary-foreground">단위:g</span>
-      </p>
-
-      {/* Bar Chart */}
-      <MaterialBarChart groupMaterials={groupMaterials} />
-    </>
+      <section className="rounded-lg border bg-white p-5">
+        <header className="mb-4">
+          <h3 className="text-lg font-semibold tracking-tight">식품군 정보</h3>
+        </header>
+        <MaterialBarChart groupMaterials={groupMaterials} />
+      </section>
+    </div>
   );
 };
 
