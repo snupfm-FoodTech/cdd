@@ -70,7 +70,7 @@ const DietSidebar: FC<DietSidebarProps> = ({ onClose }) => {
 
   return (
     <div
-      className="fixed z-50 h-screen space-y-4 border-r bg-white p-4 md:z-0"
+      className="fixed z-50 h-dvh space-y-4 overflow-y-auto border-r bg-white p-4 md:z-0"
       style={{ width: sidebarWidth }}
     >
       <div className="mt-4 flex items-center justify-between">

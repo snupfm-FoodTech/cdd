@@ -75,7 +75,7 @@ const RecipeListSection = ({ scope }: RecipeListSectionProps) => {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Input
-          className="max-w-xs"
+          className="min-w-0 flex-1 sm:max-w-xs sm:flex-none"
           placeholder="레시피명 검색"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
@@ -87,7 +87,7 @@ const RecipeListSection = ({ scope }: RecipeListSectionProps) => {
           검색
         </Button>
 
-        <div className="mx-1 h-5 w-px bg-border" />
+        <div className="mx-1 hidden h-5 w-px bg-border sm:block" />
 
         <RecipeTypeSelect value={typeCode} onChange={handleTypeChange} />
         <RecipeMaterialFilter value={material} onChange={handleMaterialChange} />
@@ -100,7 +100,7 @@ const RecipeListSection = ({ scope }: RecipeListSectionProps) => {
 
         <Button
           size="sm"
-          className="ml-auto"
+          className="w-full sm:ml-auto sm:w-auto"
           onClick={() => {
             setEditTarget(null);
             setIsFormOpen(true);

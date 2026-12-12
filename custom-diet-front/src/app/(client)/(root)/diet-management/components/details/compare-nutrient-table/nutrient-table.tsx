@@ -139,7 +139,8 @@ const NutrientTable = ({
         </h3>
         <div className="rounded-md border bg-background">
           <ScrollArea>
-            <div className="max-h-80">
+            {/* 폰에서는 높이를 묶지 않는다 - 320px로 자르면 마지막 행이 반만 보이고 페이지 안에 스크롤이 겹친다 */}
+            <div className="max-h-none md:max-h-80">
               <Table className="bg-white">
                 <TableHeader className="sticky top-0 z-10">
                   {table.getHeaderGroups().map((headerGroup) => (
