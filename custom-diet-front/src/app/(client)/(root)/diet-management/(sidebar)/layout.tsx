@@ -51,7 +51,8 @@ const DietManagementSidebarLayout = ({
             </DrawerContent>
           </Drawer>
 
-          <div className="w-full flex-1">{children}</div>
+          {/* 하단 고정 탭바(h-16)가 마지막 내용을 덮지 않도록 그만큼 비워둔다 */}
+          <div className="w-full flex-1 pb-16">{children}</div>
           <FloatingActionList
             onListClick={() => {
               setIsDrawerOpen(true);

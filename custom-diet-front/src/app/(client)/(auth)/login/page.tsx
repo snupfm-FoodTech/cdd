@@ -120,14 +120,14 @@ const LoginPage = () => {
 
   return (
     // Responsive layout: single column on mobile/tablet, two columns on desktop
-    <div className="h-screen flex-1 overflow-hidden bg-background">
-      <div className="mx-auto flex h-full max-h-screen-fit w-full max-w-screen-2xl flex-col xl:grid xl:grid-cols-1 xl:gap-12">
+    <div className="flex min-h-dvh flex-1 items-center justify-center bg-background">
+      <div className="mx-auto flex w-full max-w-screen-2xl flex-col xl:grid xl:grid-cols-1 xl:gap-12">
         {/* Left Side: Login Form */}
-        <div className="flex w-full items-center justify-center py-10">
+        <div className="flex w-full items-center justify-center px-4 py-10">
           <Form {...form}>
             <form
               onSubmit={form.handleSubmit(onSubmit)}
-              className="w-full max-w-[500px] rounded-lg bg-white p-8 shadow-xl"
+              className="w-full max-w-[500px] rounded-lg bg-white p-6 shadow-xl sm:p-8"
             >
               {/* Logo */}
               <div className="justify-left mb-8 flex items-center gap-3">

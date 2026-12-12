@@ -32,7 +32,7 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
 
   return (
     <Suspense fallback={<Loading />}>
-      <div className="flex h-screen flex-col">
+      <div className="flex min-h-dvh flex-col">
         <ClientHeader />
         <main className="mt-12 flex-1 bg-background">{children}</main>
         {shouldRenderFooter && <ClientFooter />}
