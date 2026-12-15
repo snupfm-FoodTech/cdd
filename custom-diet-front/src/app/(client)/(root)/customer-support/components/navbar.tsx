@@ -41,7 +41,7 @@ export function CustomerSupportNav({
                   key={route.href}
                   href={route.href}
                   className={cn(
-                    'shrink-0 text-base transition-colors',
+                    'flex h-10 shrink-0 items-center text-base transition-colors',
                     path.includes(route.href)
                       ? 'font-semibold text-primary'
                       : 'text-base text-muted-foreground'

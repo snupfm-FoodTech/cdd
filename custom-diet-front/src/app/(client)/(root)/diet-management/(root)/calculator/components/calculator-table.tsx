@@ -185,7 +185,7 @@ const CalculatorTable = ({
     if (isName && !isAccessoryRow) return null;
 
     return (
-      <span className="w-full font-semibold text-gray-500">
+      <span className="shrink-0 font-semibold text-gray-500">
         {header
           ? flexRender(header.column.columnDef.header, header.getContext())
           : cell.column.id}
@@ -195,13 +195,20 @@ const CalculatorTable = ({
 
   const renderContentMobileRow = ({
     column,
-    cell
+    cell,
+    align = 'start'
   }: {
     column: any;
     cell: Cell<ICalculationItem, unknown>;
+    align?: 'start' | 'end';
   }) => {
     return (
-      <span className={cn('flex w-full items-center')}>
+      <span
+        className={cn(
+          'flex min-w-0 items-center',
+          align === 'end' ? 'flex-1 justify-end' : 'w-full'
+        )}
+      >
         {flexRender(cell.column.columnDef.cell, cell.getContext())}
       </span>
     );
@@ -228,22 +235,32 @@ const CalculatorTable = ({
 
                   const column = (cell.column.columnDef as any).accessorKey;
 
+                  const label = renderContentMobileHeaderRow({
+                    column,
+                    cell,
+                    header,
+                    row
+                  });
+
+                  // 라벨이 있으면 한 줄에 라벨·값을 나란히 둔다
+                  // (위아래로 쌓으면 재료 수만큼 카드가 길어져 페이지가 끝없이 늘어난다)
                   return (
                     <div
                       key={cell.id}
-                      className="flex flex-col items-start gap-2 text-sm"
+                      className={cn(
+                        'flex gap-3 text-sm',
+                        label
+                          ? 'flex-row items-center justify-between'
+                          : 'flex-col items-start'
+                      )}
                       data-column-id={cell.column.id}
                     >
-                      {renderContentMobileHeaderRow({
-                        column,
-                        cell,
-                        header,
-                        row
-                      })}
+                      {label}
 
                       {renderContentMobileRow({
                         column,
-                        cell
+                        cell,
+                        align: label ? 'end' : 'start'
                       })}
                     </div>
                   );
@@ -264,9 +281,7 @@ const CalculatorTable = ({
 
   if (isMobile) {
     return (
-      <ScrollArea className="h-96 rounded-xl border-2">
-        {renderContentMobile()}
-      </ScrollArea>
+      <div className="rounded-xl border-2">{renderContentMobile()}</div>
     );
   }
 

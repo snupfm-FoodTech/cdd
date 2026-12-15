@@ -74,7 +74,10 @@ const SectionNotices = () => {
         breakpoint: 600,
         settings: {
           slidesToShow: 1,
-          slidesToScroll: 1
+          slidesToScroll: 1,
+          // 폰에서는 좌우로 삐져나오는 centerMode를 끄고 한 줄만 보여준다
+          centerMode: false,
+          rows: 1
         }
       }
     ],
@@ -117,16 +120,37 @@ const SectionNotices = () => {
     return null;
   }
 
+  const noticeList = notices.notices ?? [];
+  const slideCount = Math.max(1, Math.ceil(noticeList.length / 2));
+
+  // 공지가 없으면 캐러셀 대신 빈 상태를 보여준다 (빈 슬라이더가 좌우로 삐져나오는 것을 막는다)
+  if (noticeList.length === 0) {
+    return (
+      <div className="py-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="text-2xl font-semibold text-primary">공지사항</h3>
+          <Button type="button" onClick={handleGoToNotices} className="w-full sm:w-auto">
+            모든 공지사항 보기
+            <ChevronRightIcon className="ml-1 h-5 w-5" />
+          </Button>
+        </div>
+        <div className="mt-4 rounded-xl border border-dashed bg-white/60 px-4 py-10 text-center text-sm text-muted-foreground">
+          등록된 공지사항이 없습니다.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="py-4">
-      <div className="items-left flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h3 className="text-2xl font-semibold text-primary">공지사항</h3>
         <div className="flex items-center gap-2">
           <span className="mr-2 text-sm font-semibold">
-            {currentSlide + 1}/{Math.round(notices.notices.length / 2)}
+            {currentSlide + 1}/{slideCount}
           </span>
           <button
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-200"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-200"
             onClick={toggleAutoplay}
           >
             {autoplay ? (
@@ -136,18 +160,18 @@ const SectionNotices = () => {
             )}
           </button>
           <button
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-200"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-200"
             onClick={() => sliderRef?.current?.slickPrev()}
           >
             <ChevronLeftIcon className="h-4 w-4 text-gray-600" />
           </button>
           <button
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-200"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-md hover:bg-gray-200"
             onClick={() => sliderRef?.current?.slickNext()}
           >
             <ChevronRightIcon className="h-4 w-4 text-gray-600" />
           </button>
-          <Button type="button" onClick={handleGoToNotices} className="ml-2">
+          <Button type="button" onClick={handleGoToNotices} className="ml-auto md:ml-2">
             모든 공지사항 보기
             <ChevronRightIcon className="ml-1 h-5 w-5" />
           </Button>

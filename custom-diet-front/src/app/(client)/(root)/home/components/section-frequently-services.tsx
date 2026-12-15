@@ -79,12 +79,12 @@ export default function SectionFrequentlyUsedServices() {
       </h2>
 
       {/* Auto-fit grid keeps rows tight and consistent */}
-      <ul className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(190px,1fr))]">
+      <ul className="grid gap-3 sm:gap-4 [grid-template-columns:repeat(auto-fit,minmax(150px,1fr))]">
         {services.map((s) => (
           <li key={s.title}>
             <button
               onClick={() => go(s.link)}
-              className="group relative flex h-32 w-full flex-col items-center justify-center rounded-xl bg-white ring-1 ring-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary/[0.04] hover:ring-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 md:h-36"
+              className="group relative flex h-28 w-full flex-col items-center justify-center rounded-xl sm:h-32 bg-white ring-1 ring-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary/[0.04] hover:ring-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 md:h-36"
               aria-label={s.title}
             >
               {/* Smaller badge to match icon scale */}

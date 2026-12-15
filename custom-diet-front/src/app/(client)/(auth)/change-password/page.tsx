@@ -21,10 +21,10 @@ const ChangePasswordPage = () => {
 
   return (
     // Responsive layout: single column on mobile/tablet, two columns on desktop
-    <div className="h-screen flex-1 overflow-hidden bg-background">
-      <div className="mx-auto flex h-full max-h-screen-fit w-full max-w-[700px] flex-col xl:grid xl:grid-cols-1 xl:gap-12">
+    <div className="flex min-h-dvh flex-1 items-center justify-center bg-background">
+      <div className="mx-auto flex w-full max-w-[700px] flex-col xl:grid xl:grid-cols-1 xl:gap-12">
         {/* Left Side: Login Form */}
-        <div className="flex w-full items-center justify-center py-10">
+        <div className="flex w-full items-center justify-center px-4 py-10">
           {!isVerified ? (
             <VerifyForm setIsVeriFied={setIsVerified} />
           ) : (
